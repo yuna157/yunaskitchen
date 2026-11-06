@@ -49,7 +49,7 @@ main{padding:8px 20px 26px}.page{display:none}.page.active{display:block}
 textarea,input,select{font:inherit}.field{margin:15px 0}.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:7px}.field input,.field textarea,.field select{width:100%;border:1px solid var(--line);border-radius:13px;padding:12px;background:white;outline:none;color:var(--ink)}.field input:focus,.field textarea:focus,.field select:focus{border-color:#b7cad5;box-shadow:0 0 0 3px #eef5f8}textarea{min-height:110px;resize:vertical}
 .listline{display:flex;align-items:center;gap:10px;padding:14px 4px;border-bottom:1px solid var(--line);font-size:14px}.check{width:20px;height:20px;accent-color:var(--accent)}
 .statgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat{background:var(--card);border:1px solid var(--line);border-radius:17px;padding:16px;box-shadow:0 4px 14px rgba(50,60,68,.03)}.stat small{color:var(--muted)}.stat strong{display:block;font-size:23px;margin-top:7px}.bar{height:8px;background:#edf0f1;border-radius:99px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
-.recipe-text{white-space:pre-line;line-height:1.8;font-size:14px}.history{font-size:12px;color:var(--muted);line-height:1.9}
+.recipe-text{white-space:pre-line;line-height:1.8;font-size:14px}.history{font-size:12px;color:var(--muted);line-height:1.9}.history-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}.history-row:last-child{border-bottom:0}.history-cancel{border:0;background:none;color:#b06a65;font-size:12px;padding:5px 0;cursor:pointer;flex:none}
 .compact-list-card{padding:14px 4px!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;border-left:0!important;border-right:0!important;border-top:0!important;border-bottom:1px solid var(--line)!important}.compact-list-card .name{font-size:16px!important;font-weight:600!important}.compact-list-card .meta{font-size:12px!important;margin-top:4px!important}
 .todo-add{display:flex;gap:8px;margin:10px 0 16px}.todo-add input{flex:1;min-width:0;border:1px solid var(--line);border-radius:13px;padding:12px;background:white;outline:none}.small-btn{width:auto!important;margin:0!important;padding:10px 15px!important}.todo-row{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:13px 0}.todo-main{display:flex;align-items:center;gap:10px;flex:1;min-width:0}.todo-main span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.todo-delete{border:0;background:none;color:#aaa3a0;font-size:12px;padding:6px 2px;cursor:pointer;flex:none}
 .quick-box{margin:18px 0 20px;padding:15px;background:#f3f7f9;border:1px solid #e4edf1;border-radius:16px}.quick-title{font-size:14px;font-weight:700}.quick-desc{font-size:12px;color:var(--muted);line-height:1.55;margin:5px 0 10px}.quick-input{min-height:130px!important;background:var(--card)!important}.quick-btn{margin:9px 0 0!important;padding:10px!important}.optional{font-weight:400;color:var(--muted)}
@@ -78,7 +78,7 @@ textarea,input,select{font:inherit}.field{margin:15px 0}.field label{display:blo
 <header><div class="brand">YUNA'S KITCHEN</div></header>
 <main>
 <section id="home" class="page active">
-  <div class="search">🔍 <input id="homeSearch" placeholder="레시피 검색" oninput="searchFromHome()"></div>
+  <div class="search">🔍 <input id="homeSearch" placeholder="레시피 검색" oninput="searchFromHome(event)" oncompositionstart="startHomeSearchComposition()" oncompositionend="finishHomeSearchComposition(event)"></div>
   <div class="index-title">CATEGORIES</div>
   <div class="index" id="index"></div>
   <div class="section home-list-section">
@@ -181,6 +181,25 @@ let recipes=JSON.parse(localStorage.getItem('yk_recipes')||'[]')||[];
 let tocook=JSON.parse(localStorage.getItem('yk_tocook')||'[]')||[];
 // 이전 버전의 라면/기타 면요리는 새 카테고리인 면요리로 통합
 recipes.forEach(r=>{ if(r.cat==='라면' || r.cat==='기타 면요리') r.cat='면요리'; });
+
+// 2026-11-06: 명란젓찜의 11월 5일 중복 조리 기록 한 건만 정리합니다.
+// 보정 표식을 남겨 이후 같은 날짜에 실제로 여러 번 조리한 기록은 건드리지 않습니다.
+const COOKING_HISTORY_FIX_20261106='yk_history_fix_20261106';
+if(localStorage.getItem(COOKING_HISTORY_FIX_20261106)!=='done'){
+  const r=recipes.find(x=>x.name==='명란젓찜');
+  if(r && Array.isArray(r.history)){
+    const duplicateIndexes=r.history.reduce((indexes,date,index)=>{
+      if(date==='2026-11-05') indexes.push(index);
+      return indexes;
+    },[]);
+    if(duplicateIndexes.length>1){
+      r.history.splice(duplicateIndexes[1],1);
+      r.count=Math.max(0,Number(r.count||0)-1);
+      localStorage.setItem('yk_recipes',JSON.stringify(recipes));
+    }
+  }
+  localStorage.setItem(COOKING_HISTORY_FIX_20261106,'done');
+}
 let editId=null;
 function save(){localStorage.setItem('yk_recipes',JSON.stringify(recipes));localStorage.setItem('yk_tocook',JSON.stringify(tocook))}
 function catEmoji(c){return emojis[c]||'🍳'}
@@ -276,7 +295,7 @@ function detail(id){
   ${(!r.steps && String(r.ingredients||'').includes('【재료 ·'))
     ? `<div class="section"><h2>레시피</h2><div class="recipe-text">${recipeHtml(r.ingredients)}</div></div>`
     : `<div class="section"><h2>재료</h2><div class="recipe-text">${recipeHtml(r.ingredients)||'재료가 입력되지 않았어요.'}</div></div><div class="section"><h2>만드는 법</h2><div class="recipe-text">${recipeHtml(r.steps)||'만드는 법이 입력되지 않았어요.'}</div></div>`}
-  <div class="section"><h2>조리 기록</h2><div class="history">${r.history.length?nlHtml(r.history.join('\\n')):'아직 기록이 없습니다.'}</div></div>
+  <div class="section"><h2>조리 기록</h2><div class="history">${r.history.length?r.history.map((date,index)=>`<div class="history-row"><span>${esc(date)}</span><button class="history-cancel" type="button" onclick="cancelCooked(${r.id},${index})">취소</button></div>`).join(''):'아직 기록이 없습니다.'}</div></div>
   <div class="detail-actions">
     <button class="btn outline" onclick="openEditor(${r.id})">수정</button>
     <button class="btn btn-danger" onclick="deleteRecipeById(${r.id})">삭제</button>
@@ -284,6 +303,17 @@ function detail(id){
   go('detail')
 }
 function cooked(id){let r=recipes.find(x=>x.id===id);r.count++;r.history.unshift(new Date().toISOString().slice(0,10));r.history=r.history.slice(0,100);let t=tocook.find(x=>x.id===id);if(t)t.done=true;save();detail(id)}
+function cancelCooked(id,index){
+  const r=recipes.find(x=>x.id===id);
+  if(!r || !Array.isArray(r.history) || index<0 || index>=r.history.length) return;
+  const date=r.history[index];
+  if(!confirm(`${date} 해먹었어요 기록을 취소할까요?`)) return;
+  r.history.splice(index,1);
+  r.count=Math.max(0,Number(r.count||0)-1);
+  save();
+  detail(id);
+  renderHome();
+}
 function toggleFav(id){let r=recipes.find(x=>x.id===id);r.favorite=!r.favorite;save();renderHome();renderRecipes()}
 function openEditor(id=null){
   editId=id;
@@ -461,7 +491,28 @@ function renderRecipeDetail(target){
   const arr=[...recipes].sort((a,b)=>a.name.localeCompare(b.name));
   target.innerHTML=`<div class="stat-detail-title">MY RECIPES</div>${arr.map(r=>`<div class="stat-detail-row"><button onclick="event.stopPropagation();detail(${r.id})">${esc(r.name)}</button><span class="sub">${esc(r.cat)} · ${r.count}회</span></div>`).join('')||'<div class="empty">저장된 레시피가 없어요.</div>'}`;
 }
-function searchFromHome(){let q=homeSearch.value.trim();if(q){go('recipes');recipeSearch.value=q;renderRecipes()}}
+let homeSearchTimer=null;
+let homeSearchComposing=false;
+function startHomeSearchComposition(){
+  homeSearchComposing=true;
+  clearTimeout(homeSearchTimer);
+}
+function finishHomeSearchComposition(event){
+  homeSearchComposing=false;
+  searchFromHome(event);
+}
+function searchFromHome(event){
+  clearTimeout(homeSearchTimer);
+  if(homeSearchComposing || event?.isComposing) return;
+  const q=homeSearch.value.trim();
+  // ㄱ 같은 조합 중간 자모만으로는 화면을 이동하지 않습니다.
+  if(!q || /^[ㄱ-ㅎㅏ-ㅣ]+$/.test(q)) return;
+  homeSearchTimer=setTimeout(()=>{
+    recipeSearch.value=q;
+    go('recipes');
+    renderRecipes();
+  },350);
+}
 function esc(s){return String(s).replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]))}
 
 function collectAppData(){
