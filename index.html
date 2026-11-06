@@ -78,7 +78,7 @@ textarea,input,select{font:inherit}.field{margin:15px 0}.field label{display:blo
 <header><div class="brand">YUNA'S KITCHEN</div></header>
 <main>
 <section id="home" class="page active">
-  <div class="search">🔍 <input id="homeSearch" placeholder="레시피 검색" oninput="searchFromHome(event)" oncompositionstart="startHomeSearchComposition()" oncompositionend="finishHomeSearchComposition(event)"></div>
+  <div class="search">🔍 <input id="homeSearch" placeholder="레시피 검색" oninput="searchFromHome()" oncompositionstart="startHomeSearchComposition()" oncompositionend="finishHomeSearchComposition()"></div>
   <div class="index-title">CATEGORIES</div>
   <div class="index" id="index"></div>
   <div class="section home-list-section">
@@ -497,13 +497,13 @@ function startHomeSearchComposition(){
   homeSearchComposing=true;
   clearTimeout(homeSearchTimer);
 }
-function finishHomeSearchComposition(event){
+function finishHomeSearchComposition(){
   homeSearchComposing=false;
-  searchFromHome(event);
+  searchFromHome();
 }
-function searchFromHome(event){
+function searchFromHome(){
   clearTimeout(homeSearchTimer);
-  if(homeSearchComposing || event?.isComposing) return;
+  if(homeSearchComposing) return;
   const q=homeSearch.value.trim();
   // ㄱ 같은 조합 중간 자모만으로는 화면을 이동하지 않습니다.
   if(!q || /^[ㄱ-ㅎㅏ-ㅣ]+$/.test(q)) return;
