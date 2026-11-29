@@ -113,7 +113,7 @@ textarea,input,select{font:inherit}.field{margin:15px 0}.field label{display:blo
 
 <section id="recipes" class="page">
   <button class="back" onclick="appBack('home')">← HOME</button>
-  <div class="title-row"><div><div class="eyebrow" style="margin:0 0 4px">RECIPES</div><div class="bigtitle">레시피</div></div><button class="btn" style="width:auto;margin:0;padding:9px 14px" onclick="openEditor()">＋ 추가</button></div>
+  <div class="title-row"><div><div class="eyebrow" style="margin:0 0 4px">RECIPES</div><div class="bigtitle" id="recipeListTitle">레시피</div></div><button class="btn" style="width:auto;margin:0;padding:9px 14px" onclick="openEditor()">＋ 추가</button></div>
   <div class="search" style="margin-top:16px"><span>🔍</span><input id="recipeSearch" placeholder="레시피 검색" oninput="renderRecipes()"></div>
   <div style="display:flex;gap:7px;margin-bottom:14px"><select id="sort" onchange="renderRecipes()" style="flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;background:white"><option value="new">최신 등록순</option><option value="name">이름순</option><option value="count">많이 해먹은 순</option><option value="recent">최근 해먹은 순</option></select><select id="filter" onchange="renderRecipes()" style="flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;background:white"></select></div>
   <div id="recipeList"></div>
@@ -216,7 +216,11 @@ function init(){
  document.getElementById('fCat').innerHTML=cats.map(c=>`<option>${c}</option>`).join('');
  renderHome();renderRecipes();renderCook();renderStats();
 }
-function renderPage(id){
+function renderPage(id,recipeId=null){
+ if((id==='detail' || (id==='editor' && recipeId!==null)) && !recipes.some(r=>r.id===recipeId)){
+   id='recipes';
+   history.replaceState({...history.state,ykPage:id,recipeId:null},'',location.href);
+ }
  const page=document.getElementById(id)||document.getElementById('home');
  id=page.id;
  document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));
@@ -227,17 +231,21 @@ function renderPage(id){
  if(id==='stats')navstats.classList.add('active');
  window.scrollTo(0,0);
  if(id==='home')renderHome();
+ if(id==='recipes')renderRecipes();
+ if(id==='detail')renderDetail(recipeId);
+ if(id==='editor')renderEditor(recipeId);
  if(id==='tocook')renderCook();
  if(id==='stats')renderStats();
 }
-function go(id,opts={}){
- const current=document.querySelector('.page.active')?.id||'home';
- if(current===id){ renderPage(id); return; }
- renderPage(id);
- if(!opts.fromHistory){
-   const depth=(history.state&&history.state.ykDepth||0)+1;
-   history.pushState({ykApp:true,ykPage:id,ykDepth:depth},'',location.href);
+function go(id,recipeId=null,replace=false){
+ const previous=history.state;
+ if(previous?.ykPage!==id || (previous.recipeId??null)!==recipeId){
+   const depth=(previous?.ykDepth||0)+(replace?0:1);
+   const state={ykApp:true,ykPage:id,ykDepth:depth,recipeId};
+   if(replace) history.replaceState(state,'',location.href);
+   else history.pushState(state,'',location.href);
  }
+ renderPage(id,recipeId);
 }
 function appBack(fallback='home'){
  const st=history.state;
@@ -246,7 +254,7 @@ function appBack(fallback='home'){
 }
 window.addEventListener('popstate',e=>{
  const st=e.state;
- if(st&&st.ykApp) renderPage(st.ykPage||'home');
+ if(st&&st.ykApp) renderPage(st.ykPage||'home',st.recipeId??null);
  else renderPage('home');
 });
 function card(r){return `<div class="card compact-list-card" onclick="detail(${r.id})"><div class="cardtop"><div><div class="name">${esc(r.name)}</div><div class="meta">${esc(r.cat)} · ${r.count}회</div></div><div class="star" onclick="event.stopPropagation();toggleFav(${r.id})">${r.favorite?'★':'☆'}</div></div></div>`}
@@ -276,10 +284,22 @@ function toggleHomeSection(type){
   homeSectionState[type]=!homeSectionState[type];
   renderHome();
 }
-function showRecipes(filter='all'){go('recipes');document.getElementById('filter').value=cats.includes(filter)?filter:'all';renderRecipes();if(filter==='favorites')document.getElementById('filter').value='all'}
+let favoritesOnly=false;
+function showRecipes(category='all',query=''){
+ favoritesOnly=category==='favorites';
+ recipeListTitle.textContent=favoritesOnly?'즐겨찾기':'레시피';
+ recipeSearch.value=query;
+ document.getElementById('filter').value=cats.includes(category)?category:'all';
+ go('recipes');
+}
 function renderRecipes(){
- let q=(recipeSearch.value||'').toLowerCase(), f=filter.value, arr=recipes.filter(r=>(f==='all'||r.cat===f)&&(r.name.toLowerCase().includes(q)||r.ingredients.toLowerCase().includes(q)));if(document.getElementById('favoriteMode')){}
- if(window.currentFav){arr=recipes.filter(r=>r.favorite);window.currentFav=false}
+ const q=recipeSearch.value.trim().toLowerCase();
+ const category=filter.value;
+ let arr=recipes.filter(r=>
+   (!favoritesOnly || r.favorite) &&
+   (category==='all' || r.cat===category) &&
+   (r.name.toLowerCase().includes(q) || r.ingredients.toLowerCase().includes(q))
+ );
  let s=sort.value;if(s==='name')arr.sort((a,b)=>a.name.localeCompare(b.name));if(s==='count')arr.sort((a,b)=>b.count-a.count);if(s==='recent')arr.sort((a,b)=>(b.history[0]||'').localeCompare(a.history[0]||''));if(s==='new')arr.sort((a,b)=>b.created-a.created);
  recipeList.innerHTML=arr.map(card).join('')||'<div class="empty">레시피가 없습니다.</div>'
 }
@@ -294,7 +314,8 @@ function recipeHtml(value){
     return m?`<span class="recipe-subhead">${esc(m[1])}</span>`:esc(line);
   }).join('<br>');
 }
-function detail(id){
+function detail(id){go('detail',id)}
+function renderDetail(id){
   let r=recipes.find(x=>x.id===id);
   detailBody.innerHTML=`<div class="title-row"><div><div class="bigtitle">${esc(r.name)}</div><span class="pill">${esc(r.cat)}</span></div><div class="star" onclick="toggleFav(${r.id});detail(${r.id})">${r.favorite?'★':'☆'}</div></div>
   <div class="meta" style="margin-top:14px">${r.count}회 해먹음</div>
@@ -307,9 +328,13 @@ function detail(id){
     <button class="btn outline" onclick="openEditor(${r.id})">수정</button>
     <button class="btn btn-danger" onclick="deleteRecipeById(${r.id})">삭제</button>
   </div>`;
-  go('detail')
 }
-function cooked(id){let r=recipes.find(x=>x.id===id);r.count++;r.history.unshift(new Date().toISOString().slice(0,10));r.history=r.history.slice(0,100);let t=tocook.find(x=>x.id===id);if(t)t.done=true;save();detail(id)}
+function localDateString(date){
+ const month=String(date.getMonth()+1).padStart(2,'0');
+ const day=String(date.getDate()).padStart(2,'0');
+ return `${date.getFullYear()}-${month}-${day}`;
+}
+function cooked(id){let r=recipes.find(x=>x.id===id);r.count++;r.history.unshift(localDateString(new Date()));r.history=r.history.slice(0,100);let t=tocook.find(x=>x.id===id);if(t)t.done=true;save();detail(id)}
 function cancelCooked(id,index){
   const r=recipes.find(x=>x.id===id);
   if(!r || !Array.isArray(r.history) || index<0 || index>=r.history.length) return;
@@ -322,7 +347,8 @@ function cancelCooked(id,index){
   renderHome();
 }
 function toggleFav(id){let r=recipes.find(x=>x.id===id);r.favorite=!r.favorite;save();renderHome();renderRecipes()}
-function openEditor(id=null){
+function openEditor(id=null){go('editor',id)}
+function renderEditor(id){
   editId=id;
   if(id){
     let r=recipes.find(x=>x.id===id);
@@ -342,7 +368,6 @@ function openEditor(id=null){
     fQuick.value='';
     deleteBtn.style.display='none';
   }
-  go('editor');
 }
 
 function organizeRecipeText(){
@@ -412,7 +437,7 @@ function organizeRecipeText(){
 
 function saveRecipe(){let name=fName.value.trim();if(!name){alert('요리 이름을 입력해주세요.');return}if(editId){let r=recipes.find(x=>x.id===editId);Object.assign(r,{name,cat:fCat.value,ingredients:fIngredients.value,steps:fSteps.value})}else{recipes.push({id:Date.now(),name,cat:fCat.value,ingredients:fIngredients.value,steps:fSteps.value,favorite:false,count:0,history:[],created:Date.now()})}save();go('recipes');renderRecipes();renderHome()}
 function deleteRecipe(){if(editId!=null) deleteRecipeById(editId)}
-function deleteRecipeById(id){if(confirm('이 레시피를 삭제할까요?')){recipes=recipes.filter(r=>String(r.id)!==String(id));tocook=tocook.filter(t=>String(t.id)!==String(id) && String(t.recipeId)!==String(id));save();go('recipes');renderRecipes();renderHome();renderCook();renderStats()}}
+function deleteRecipeById(id){if(confirm('이 레시피를 삭제할까요?')){recipes=recipes.filter(r=>String(r.id)!==String(id));tocook=tocook.filter(t=>String(t.id)!==String(id) && String(t.recipeId)!==String(id));save();go('recipes',null,true);renderHome();renderCook();renderStats()}}
 function addToCook(){
   const input=document.getElementById('todoInput');
   const name=(input?.value||'').trim();
@@ -501,8 +526,7 @@ function renderRecipeDetail(target){
 function searchFromHome(){
   const q=homeSearch.value.trim();
   if(!q) return;
-  recipeSearch.value=q;
-  showRecipes('all');
+  showRecipes('all',q);
 }
 function esc(s){return String(s).replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]))}
 
@@ -536,6 +560,48 @@ function backupAllData(){
     alert('백업 파일을 만드는 중 문제가 생겼어요.');
   }
 }
+function readBackup(text){
+  const backup=JSON.parse(text);
+  if(backup?.app!=='YUNAS_KITCHEN' || !backup.data || typeof backup.data!=='object' || Array.isArray(backup.data)){
+    throw new Error('invalid backup');
+  }
+  const data=Object.fromEntries(Object.entries(backup.data).filter(([key])=>key.startsWith('yk_')));
+  if(!Object.values(data).every(value=>typeof value==='string')) throw new Error('invalid stored value');
+  const rows=JSON.parse(data.yk_recipes);
+  const todos=JSON.parse(data.yk_tocook);
+  const validRecipe=r=>r && Number.isSafeInteger(r.id) &&
+    ['name','cat','ingredients','steps'].every(key=>typeof r[key]==='string') &&
+    typeof r.favorite==='boolean' && Number.isSafeInteger(r.count) && r.count>=0 &&
+    Number.isFinite(r.created) && Array.isArray(r.history) &&
+    r.history.every(date=>typeof date==='string' && /^\d{4}-\d{2}-\d{2}$/.test(date));
+  const validTodo=t=>t && (Number.isSafeInteger(t.id) || (typeof t.id==='string' && /^[\w-]+$/.test(t.id))) &&
+    (typeof t.name==='string' || (t.name==null && rows.some(r=>String(r.id)===String(t.id)))) &&
+    typeof t.done==='boolean';
+  if(!Array.isArray(rows) || !rows.every(validRecipe) || new Set(rows.map(r=>r.id)).size!==rows.length ||
+     !Array.isArray(todos) || !todos.every(validTodo) || new Set(todos.map(t=>String(t.id))).size!==todos.length){
+    throw new Error('invalid records');
+  }
+  // Explicitly restored recipes take precedence over the old seed-recovery marker.
+  if(RECOVERY_BAD_VERSIONS.has(data.yk_dataset_version)) data.yk_dataset_version=SAFE_DATASET_VERSION;
+  return {data,count:rows.length};
+}
+function replaceAppData(data){
+  const previous=collectAppData().data;
+  try{
+    for(const key of Object.keys(previous)){
+      if(!(key in data)) localStorage.removeItem(key);
+    }
+    for(const [key,value] of Object.entries(data)) localStorage.setItem(key,value);
+  }catch(err){
+    for(const key of Object.keys(data)){
+      if(localStorage.getItem(key)!==previous[key]) localStorage.removeItem(key);
+    }
+    for(const [key,value] of Object.entries(previous)){
+      if(localStorage.getItem(key)!==value) localStorage.setItem(key,value);
+    }
+    throw err;
+  }
+}
 function restoreAllData(event){
   const input=event.target;
   const file=input.files && input.files[0];
@@ -543,25 +609,14 @@ function restoreAllData(event){
   const reader=new FileReader();
   reader.onload=()=>{
     try{
-      const backup=JSON.parse(reader.result);
-      if(!backup || backup.app!=='YUNAS_KITCHEN' || !backup.data || typeof backup.data!=='object'){
-        throw new Error('invalid backup');
-      }
-      const keys=Object.keys(backup.data).filter(k=>k.startsWith('yk_'));
-      if(!keys.includes('yk_recipes')) throw new Error('recipes missing');
-      const recipeCheck=JSON.parse(backup.data.yk_recipes||'[]');
-      if(!Array.isArray(recipeCheck)) throw new Error('invalid recipes');
-      if(!confirm(`현재 저장된 데이터를 백업 파일의 내용으로 바꿀까요?\n\n복원 레시피: ${recipeCheck.length}개\n이 작업은 되돌릴 수 없습니다.`)){input.value='';return;}
-      [...Array(localStorage.length)].map((_,i)=>localStorage.key(i)).filter(k=>k&&k.startsWith('yk_')).forEach(k=>localStorage.removeItem(k));
-      keys.forEach(k=>{
-        const v=backup.data[k];
-        if(v!==null && v!==undefined) localStorage.setItem(k,String(v));
-      });
+      const {data,count}=readBackup(reader.result);
+      if(!confirm(`현재 저장된 데이터를 백업 파일의 내용으로 바꿀까요?\n\n복원 레시피: ${count}개\n이 작업은 되돌릴 수 없습니다.`)){input.value='';return;}
+      replaceAppData(data);
       alert('복원이 완료됐어요. 앱을 다시 불러옵니다.');
       location.reload();
     }catch(err){
       console.error(err);
-      alert('YUNA\'S KITCHEN 백업 파일이 아니거나 파일이 손상됐어요.');
+      alert(err.name==='QuotaExceededError'?'저장 공간이 부족해 복원할 수 없어요.':'백업 파일을 복원할 수 없어요. 파일 내용을 확인해주세요.');
       input.value='';
     }
   };
