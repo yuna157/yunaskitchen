@@ -1,5 +1,5 @@
 // PWA app shell cache. This never modifies localStorage or IndexedDB.
-const CACHE_NAME = 'yunas-kitchen-pwa-v10';
+const CACHE_NAME = 'yunas-kitchen-pwa-v11';
 const APP_SHELL = [
   "./",
   "./index.html",
