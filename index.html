@@ -32,6 +32,9 @@ header{padding:30px 22px 14px}
 main{padding:8px 20px 26px}.page{display:none}.page.active{display:block}
 .search{background:#fff;border:1px solid var(--line);border-radius:18px;padding:13px 15px;display:flex;gap:10px;align-items:center;color:var(--muted);margin-bottom:24px;box-shadow:0 4px 14px rgba(50,60,68,.035)}
 .search input{border:0;outline:0;background:transparent;width:100%;font-size:15px;color:var(--ink)}
+.home-search{padding:5px 6px 5px 15px}
+.home-search input{min-width:0}
+.home-search button{flex:none;padding:10px 15px;border:0;border-radius:12px;background:var(--accent-soft);color:var(--ink);font-weight:600}
 .index-title,.eyebrow{font-size:11px;color:#7f8d96;margin:8px 2px 11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase}
 .index{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .idx{border:1px solid var(--line);background:rgba(255,255,255,.86);border-radius:18px;padding:14px 7px 13px;text-align:center;font-size:13px;color:var(--ink);cursor:pointer;min-height:92px;display:flex;flex-direction:column;justify-content:center;align-items:center;box-shadow:0 4px 12px rgba(50,60,68,.025);transition:.16s ease}
@@ -78,7 +81,11 @@ textarea,input,select{font:inherit}.field{margin:15px 0}.field label{display:blo
 <header><div class="brand">YUNA'S KITCHEN</div></header>
 <main>
 <section id="home" class="page active">
-  <div class="search">🔍 <input id="homeSearch" placeholder="레시피 검색" oninput="searchFromHome()" oncompositionstart="startHomeSearchComposition()" oncompositionend="finishHomeSearchComposition()"></div>
+  <form class="search home-search" role="search" onsubmit="event.preventDefault(); searchFromHome()">
+    <span aria-hidden="true">🔍</span>
+    <input id="homeSearch" aria-label="레시피 검색" placeholder="레시피 검색" enterkeyhint="search">
+    <button type="submit">검색</button>
+  </form>
   <div class="index-title">CATEGORIES</div>
   <div class="index" id="index"></div>
   <div class="section home-list-section">
@@ -491,27 +498,11 @@ function renderRecipeDetail(target){
   const arr=[...recipes].sort((a,b)=>a.name.localeCompare(b.name));
   target.innerHTML=`<div class="stat-detail-title">MY RECIPES</div>${arr.map(r=>`<div class="stat-detail-row"><button onclick="event.stopPropagation();detail(${r.id})">${esc(r.name)}</button><span class="sub">${esc(r.cat)} · ${r.count}회</span></div>`).join('')||'<div class="empty">저장된 레시피가 없어요.</div>'}`;
 }
-let homeSearchTimer=null;
-let homeSearchComposing=false;
-function startHomeSearchComposition(){
-  homeSearchComposing=true;
-  clearTimeout(homeSearchTimer);
-}
-function finishHomeSearchComposition(){
-  homeSearchComposing=false;
-  searchFromHome();
-}
 function searchFromHome(){
-  clearTimeout(homeSearchTimer);
-  if(homeSearchComposing) return;
   const q=homeSearch.value.trim();
-  // ㄱ 같은 조합 중간 자모만으로는 화면을 이동하지 않습니다.
-  if(!q || /^[ㄱ-ㅎㅏ-ㅣ]+$/.test(q)) return;
-  homeSearchTimer=setTimeout(()=>{
-    recipeSearch.value=q;
-    go('recipes');
-    renderRecipes();
-  },350);
+  if(!q) return;
+  recipeSearch.value=q;
+  showRecipes('all');
 }
 function esc(s){return String(s).replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]))}
 
